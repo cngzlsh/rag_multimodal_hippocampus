@@ -7,3 +7,5 @@ chromadb
 sentence-transformers
 pypdf
 gradio
+ollama
+tqdm
