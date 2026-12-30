@@ -140,7 +140,7 @@ def test_blank_18_and_19_sbatch():
     if "BLANK 19: write" in text:
         pytest.skip("BLANK 18 and 19: slurm/train_ddp.sbatch")
     header = text.split("set -euo pipefail")[0]
-    for option in (r"nodes=1", r"ntasks=1", r"gres=gpu:(?:\w+:)?2"):
+    for option in (r"nodes=1", r"ntasks=1", r"gres=gpu:(?:\w+:)?2(?:,\S+)?"):
         assert re.search(rf"^#SBATCH --{option}\s*(?:#.*)?$", header, re.M), option
     launch = [line for line in text.replace("\\\n", " ").splitlines() if re.match(r"\s*(?:srun\s+)?torchrun\b", line)]
     assert launch and "--standalone" in launch[0] and '"$@"' in launch[0]

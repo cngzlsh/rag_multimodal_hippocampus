@@ -153,11 +153,14 @@ python scripts/review.py --split test        # build the hand-verified test subs
 
 ### 2. Train and tune (SLURM)
 
-Copy `data/` to the cluster separately, because it is not in git. Set the partition in both `slurm/*.sbatch` files, then submit from the repository root:
+Copy `data/` to the cluster separately, because it is not in git. The `slurm/*.sbatch` files request A100s on UCL Myriad; change `--gres` and the modules for another cluster. Submit from the repository root:
 
 ```bash
-conda create -n rag-train python=3.11 && conda activate rag-train
+module load python/3.11.6/gcc-12.3.0
+python -m venv ~/venvs/rag-train
+source ~/venvs/rag-train/bin/activate
 pip install -r requirements-train.txt
+hf download mistralai/Mistral-7B-Instruct-v0.3 --exclude "consolidated*"
 mkdir -p logs
 MODEL=mistralai/Mistral-7B-Instruct-v0.3
 
