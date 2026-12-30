@@ -3,3 +3,12 @@ __pycache__/
 chroma_db/
 .env
 docs/
+papers/
+
+# Fine-tuning: derived from copyrighted papers, so never publish
+data/
+outputs/
+logs/
+results/**/predictions.jsonl
+
+.DS_Store

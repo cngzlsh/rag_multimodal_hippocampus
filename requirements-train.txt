@@ -1,0 +1,13 @@
+# Fine-tuning and evaluation. Install in the `rag` env locally, or a separate env on the cluster.
+# V100 only: newer CUDA builds have dropped it. Install torch first, and remove the pin below:
+#   pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126
+torch==2.16.0
+transformers==5.27.1
+peft==0.22.0
+trl==1.21.0
+datasets==5.2.0
+accelerate==1.16.0
+tqdm
+pytest==9.2.0
+# Optional, for train_lora.py --wandb:
+# wandb

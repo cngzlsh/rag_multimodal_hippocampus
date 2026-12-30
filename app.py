@@ -1,7 +1,7 @@
 """Gradio Web UI for Local RAG powered by Hugging Face Embeddings, Chroma DB, and Ollama LLM."""
 import os
 import sys
-from typing import Generator, List
+from typing import Generator, List, Tuple
 
 import gradio as gr
 import ollama
@@ -13,7 +13,7 @@ from langchain_ollama import ChatOllama
 PERSIST_DIR = "chroma_db"
 COLLECTION_NAME = "papers"
 EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
-DEFAULT_LLM_MODEL = "qwen2.5:3b"
+DEFAULT_LLM_MODEL = "qwen2.5:7b"
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are an expert research assistant answering questions about a collection of "
@@ -24,6 +24,16 @@ DEFAULT_SYSTEM_PROMPT = (
     "the papers in the database do not contain this information.\n"
     "3. Cite your sources using bracketed paper names and page numbers where available, "
     "e.g. [Lee et al. - 2025, p. 3]."
+)
+
+REWRITE_HISTORY_MESSAGES = 4
+REWRITE_PROMPT = (
+    "Rewrite the user's latest question as one standalone question for searching a "
+    "collection of neuroscience papers. Use the conversation only to resolve references "
+    "such as 'it', 'they' or 'what about'. If the latest question names a new brain region, "
+    "cell type or method, use it in place of the old one instead of combining them. If the "
+    "question already stands alone or changes topic, repeat it unchanged. Do not answer it. "
+    "Output only the question."
 )
 
 
@@ -79,6 +89,45 @@ def format_context_and_sources(docs: List[Document]):
     return context_text, sources_markdown
 
 
+def clean_history(history: List[dict]) -> List[Tuple[str, str]]:
+    """Convert Gradio chat history to (role, text) pairs, without the appended sources."""
+    messages = []
+    for turn in history:
+        role = turn.get("role")
+        content = turn.get("content") or ""
+        # Gradio 6 passes content as a list of blocks rather than a plain string
+        if isinstance(content, list):
+            content = "\n".join(
+                block.get("text") or "" for block in content if isinstance(block, dict)
+            )
+        if role == "assistant":
+            content = content.split("<details>")[0]
+        content = content.strip()
+        if role in ("user", "assistant") and content:
+            messages.append((role, content))
+    return messages
+
+
+def rewrite_query(message: str, past_messages: List[Tuple[str, str]], model_name: str) -> str:
+    """Rewrite a follow-up question as a standalone search query using recent chat history."""
+    if not past_messages:
+        return message
+    transcript = "\n".join(
+        f"{role}: {text[:1000]}" for role, text in past_messages[-REWRITE_HISTORY_MESSAGES:]
+    )
+    prompt = f"Conversation:\n{transcript}\n\nLatest question: {message}\n\nStandalone question:"
+    try:
+        llm = ChatOllama(model=model_name or DEFAULT_LLM_MODEL, temperature=0)
+        reply = llm.invoke([("system", REWRITE_PROMPT), ("user", prompt)]).content
+        # Drop any inline reasoning, then collapse to a single line
+        query = " ".join(reply.split("</think>")[-1].split()).strip("\"' ")
+    except Exception as e:
+        print(f"Warning: could not rewrite follow-up question: {e}", file=sys.stderr)
+        return message
+    # An empty or very long reply is not a usable query
+    return query if 0 < len(query) <= 500 else message
+
+
 def respond(
     message: str,
     history: List[dict],
@@ -104,8 +153,11 @@ def respond(
         return
 
     try:
+        past_messages = clean_history(history)
+        search_query = rewrite_query(message, past_messages, model_name)
+
         # Retrieve relevant chunks
-        docs = vectorstore.similarity_search(message, k=int(top_k))
+        docs = vectorstore.similarity_search(search_query, k=int(top_k))
         if not docs:
             yield "No relevant documents found for your query in the database."
             return
@@ -114,21 +166,7 @@ def respond(
 
         # Build message history for LangChain
         messages = [("system", system_prompt or DEFAULT_SYSTEM_PROMPT)]
-        for turn in history:
-            if isinstance(turn, dict):
-                role = turn.get("role", "user")
-                content = turn.get("content", "")
-                if role in ("user", "assistant") and content:
-                    if role == "assistant" and "<details>" in content:
-                        content = content.split("<details>")[0].strip()
-                    messages.append((role, content))
-            elif isinstance(turn, (list, tuple)) and len(turn) == 2:
-                user_msg, bot_msg = turn
-                if user_msg:
-                    messages.append(("user", str(user_msg)))
-                if bot_msg:
-                    clean_bot = str(bot_msg).split("<details>")[0].strip()
-                    messages.append(("assistant", clean_bot))
+        messages.extend(past_messages)
 
         user_prompt = f"Context from documents:\n{context_text}\n\nUser Question: {message}"
         messages.append(("user", user_prompt))
@@ -144,6 +182,8 @@ def respond(
         # Append source references if enabled
         if include_sources:
             final_response = accumulated_text + sources_markdown
+            if search_query != message:
+                final_response += f"\n\n*Searched for: {search_query}*"
             yield final_response
 
     except Exception as e:
