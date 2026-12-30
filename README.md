@@ -66,13 +66,75 @@ LoRA fine-tuning of [`Mistral-7B-Instruct-v0.3`](https://huggingface.co/mistrala
 
 **Status:** no training runs or results yet. The SLURM jobs have not been run on a cluster.
 
-### Method
+### Why not train on the papers directly?
+
+Training on the raw text would teach the model to continue sentences from these papers. It might memorise some passages, but that would not teach it to answer from evidence, cite a source or admit that an answer is missing. Memorised facts are also hard to trace to a source, and new papers would need more training.
+
+Here the two jobs are kept apart:
+
+- **Retrieval supplies the facts.** Relevant passages are placed in the prompt, so adding a paper only means re-indexing.
+- **Fine-tuning teaches the behaviour:** read the passages, answer from them, cite the right one, or decline.
+
+The model is therefore tested on papers it never saw in training. Memorising the training papers does not help there; only the behaviour carries over.
+
+### How the training data is made
+
+The papers do not come with questions and answers, so a larger **teacher** model writes them and the **student** (Mistral-7B) learns from them.
 
 1. **Split by paper.** Each paper belongs to train, validation (5 papers) or test (7 papers), never more than one.
-2. **Generate questions.** A local teacher model (`qwen3.8` through Ollama) writes one question and answer per chunk. Vague questions, and answers whose supporting quote is not in the chunk, are dropped.
-3. **Assemble examples.** The app's retriever supplies five passages per question. In 30% of examples the source paper is left out, and the correct response is to say the answer is missing.
-4. **Train.** LoRA (rank 16, alpha 32, dropout 0.05, all linear layers) for 3 epochs at learning rate 2e-4, with a global batch of 16. Only the answer contributes to the loss. DDP runs one copy of the model per GPU.
-5. **Evaluate.** The base and fine-tuned models see the same prompts and passages. Metrics are token F1, exact match, citation precision and recall, abstention accuracy, false abstention rate and format validity.
+2. **Generate questions.** The teacher (`qwen3.8`, running locally through Ollama) reads one chunk and writes a question, a one-sentence answer and a supporting quote copied from the chunk.
+3. **Filter.** Drop vague questions ("What did this study find?"), and any example whose quote is not in the chunk.
+4. **Add realistic context.** The app's own retriever finds five passages for each question. The source chunk is added if it was missed, and the passages are shuffled so that its position gives nothing away.
+5. **Add unanswerable questions.** For 30% of examples, passages come only from other papers and the target is a refusal. Without these, the model would learn that there is always an answer.
+6. **Check by hand.** A sample is reviewed, and the reviewed test examples are also scored separately.
+
+An invented example, shortened to three passages:
+
+```text
+Prompt
+  Answer using only the numbered passages. Cite passages like [1].
+  If the passages do not contain the answer, say so.
+
+  Passages:
+  [1] Place cells were recorded while rats ran on a linear track...
+  [2] Lesions of the medial septum abolished the periodic firing of grid cells...
+  [3] Head direction cells kept their tuning in darkness...
+
+  Question: How do medial septum lesions affect grid cells?
+
+Target, if answerable        Medial septum lesions abolish their periodic firing. [2]
+Target, if [2] is missing    The passages do not contain the answer.
+```
+
+### How LoRA trains the model
+
+The student sees the prompt and is trained to produce the target. The loss covers **only the target**, so it is not trained to reproduce the passages.
+
+LoRA freezes the original weights `W` and learns a small correction beside each linear layer:
+
+```text
+output = W x + (alpha / r) * B A x        W frozen, A and B trained
+```
+
+`A` and `B` are narrow matrices of rank `r = 16`. For a 4096 x 4096 layer, that is 131,072 trainable numbers instead of 16.8 million. Over the whole model it is about 42 million, or 0.6% of the weights. `B` starts at zero, so training begins from the unchanged base model. The result is a small adapter file, loaded on top of the original model.
+
+| Setting | Value |
+|---|---|
+| LoRA | rank 16, alpha 32, dropout 0.05, all linear layers except the output head |
+| Training | 3 epochs, learning rate 2e-4, cosine schedule, global batch of 16 |
+| Model selection | the epoch with the lowest validation loss |
+| Hardware | 2 GPUs with DDP: each holds a full copy of the model, processes different examples and shares gradients |
+
+### How it is evaluated
+
+The base and fine-tuned models get the same questions, passages and prompt from the held-out test papers:
+
+- **Correctness:** token F1 and exact match against the reference answer
+- **Citations:** precision and recall against the source passage
+- **Abstention:** how often it declines unanswerable questions, and how often it wrongly declines answerable ones
+- **Format validity:** whether answers cite a real passage and refusals cite none
+
+**Limitations:** the questions and reference answers come from a model, so they can contain errors and favour its style. Unanswerable questions use passages from other papers, which may make them easier to spot than in real use. The test set covers only 7 papers.
 
 ### 1. Build the dataset (local, needs Ollama and the index)
 
