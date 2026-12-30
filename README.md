@@ -7,10 +7,12 @@ A fully local RAG (retrieval-augmented generation) assistant for querying a coll
 ## Setup
 
 ```powershell
+conda env create -f environment.yml
 conda activate rag
-pip install -r requirements.txt
 ollama pull qwen2.5:3b
 ```
+
+`environment.yml` installs Python 3.11 plus the packages in `requirements.txt`. To reproduce the exact versions last used (Windows), create the environment from `environment.lock.yml` instead.
 
 ## Usage
 

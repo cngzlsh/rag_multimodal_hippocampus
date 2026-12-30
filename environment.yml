@@ -1,0 +1,11 @@
+# Portable definition of the `rag` conda environment.
+# Create with:  conda env create -f environment.yml
+# For the exact package versions last used on Windows, see environment.lock.yml.
+name: rag
+channels:
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - -r requirements.txt
