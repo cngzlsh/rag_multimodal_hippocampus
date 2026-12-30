@@ -1,51 +1,34 @@
-# Local Paper RAG System
+# rag-hippocampus-multimodal
 
-A local Retrieval-Augmented Generation (RAG) system with Hugging Face embeddings, ChromaDB vector store, Ollama open-weight LLMs, and a Gradio web interface.
+A fully local RAG (retrieval-augmented generation) assistant for querying a collection of neuroscience papers on hippocampal and entorhinal spatial coding. No cloud APIs: embeddings, vector store and LLM all run on your machine.
 
-## Prerequisites & Environment
+**Stack:** Hugging Face embeddings (`BAAI/bge-small-en-v1.5`), ChromaDB, Ollama (default `qwen2.5:3b`), Gradio.
 
-Activate the `rag` conda virtual environment:
+## Setup
+
 ```powershell
 conda activate rag
+pip install -r requirements.txt
+ollama pull qwen2.5:3b
 ```
 
-Ensure Ollama is running with your preferred model (e.g. `qwen2.5:3b`):
-```powershell
-ollama run qwen2.5:3b
-```
+## Usage
 
-## Ingesting Documents
+1. Put PDFs in `docs/` (subfolders are fine, e.g. a Zotero storage folder).
+2. Build the index:
+   ```powershell
+   python ingest.py --reset
+   ```
+   Use `--reset` when re-indexing; without it, existing chunks are added again. Run `python ingest.py --help` for chunking and model options.
+3. Start the web UI and open `http://127.0.0.1:7860`:
+   ```powershell
+   python app.py
+   ```
 
-Place your PDF files inside the `docs/` folder (subfolders are supported). Then run:
-```powershell
-python ingest.py
-```
+## Features
 
-### Ingestion CLI Options
-- `--reset`: Wipe existing Chroma database and re-embed all documents.
-- `--docs-dir <path>`: Specify a custom documents directory (default: `docs`).
-- `--model <name>`: Embedding model (default: `BAAI/bge-small-en-v1.5`).
-- `--chunk-size <int>`: Chunk character size (default: `1000`).
-- `--chunk-overlap <int>`: Chunk overlap characters (default: `150`).
+- **Chat**: streamed answers grounded in retrieved chunks, with paper and page citations.
+- **Semantic search**: inspect raw matches and relevance scores without calling the LLM.
+- **Settings**: choose any installed Ollama model, retrieval depth, temperature and system prompt.
 
-Example:
-```powershell
-python ingest.py --reset --chunk-size 1000 --chunk-overlap 150
-```
-
-## Running the Web Interface
-
-Launch the Gradio web UI:
-```powershell
-python app.py
-```
-
-Once started, open your web browser at:
-`http://127.0.0.1:7860`
-
-### Features
-- **Streaming Chat Assistant**: Real-time token streaming with conversation history and context grounding.
-- **Source Inspection**: Expandable citations showing retrieved paper titles, page numbers, and preview excerpts.
-- **Configuration Sidebar**: Dynamically choose installed Ollama models, retrieval depth ($k$), temperature, and system prompt.
-- **Semantic Search Explorer**: Inspect raw Chroma DB matches and relevance scores without calling the LLM.
-- **Database Stats**: Check indexed chunk count and configuration details.
+`docs/` and `chroma_db/` are gitignored, so papers and the index stay local.
