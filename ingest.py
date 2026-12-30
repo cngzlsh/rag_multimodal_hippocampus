@@ -45,6 +45,16 @@ def load_documents(docs_dir: str) -> List[Document]:
     return docs
 
 
+def reset_database(persist_dir: str) -> None:
+    """Delete an existing Chroma database, refusing to delete any other kind of folder."""
+    if not os.path.isdir(persist_dir) or not os.listdir(persist_dir):
+        return
+    if not os.path.isfile(os.path.join(persist_dir, "chroma.sqlite3")):
+        sys.exit(f"Refusing to reset '{persist_dir}': it does not look like a Chroma database.")
+    print(f"Resetting existing database at '{persist_dir}'...")
+    shutil.rmtree(persist_dir)
+
+
 def ingest_documents(
     docs_dir: str = DEFAULT_DOCS_DIR,
     persist_dir: str = DEFAULT_PERSIST_DIR,
@@ -56,13 +66,9 @@ def ingest_documents(
     batch_size: int = 500,
 ):
     """Chunk, embed, and persist documents to Chroma DB."""
-    if reset and os.path.exists(persist_dir):
-        print(f"Resetting existing database at '{persist_dir}'...")
-        shutil.rmtree(persist_dir)
-
     docs = load_documents(docs_dir)
     if not docs:
-        print("No documents found to ingest.")
+        print("No documents found to ingest. Any existing database was left unchanged.")
         return
 
     print(f"Splitting documents (chunk_size={chunk_size}, chunk_overlap={chunk_overlap})...")
@@ -73,9 +79,17 @@ def ingest_documents(
     )
     chunks = splitter.split_documents(docs)
     print(f"Generated {len(chunks)} text chunks.")
+    if not chunks:
+        print("No text could be extracted. Any existing database was left unchanged.")
+        return
 
     print(f"Initializing embedding model: '{embedding_model}'...")
     embeddings = HuggingFaceEmbeddings(model_name=embedding_model)
+
+    # Reset only once the new chunks and embedding model are ready, so that a mistyped
+    # docs folder or a failed model download cannot wipe the existing index.
+    if reset:
+        reset_database(persist_dir)
 
     print(f"Persisting chunks to Chroma collection '{collection_name}' at '{persist_dir}'...")
     vectorstore = Chroma(
