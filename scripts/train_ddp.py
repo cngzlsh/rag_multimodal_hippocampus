@@ -39,9 +39,9 @@ def setup_distributed(use_cpu):
     if use_cpu:
         device = torch.device('cpu')
     else:
-        device = torch.device("cuda", int(os.envron['LOCAL_RANK']))
-        torch.cuda.set_decice(device)
-    return dist.get_Rank(), dist.get_world_size(), device
+        device = torch.device("cuda", int(os.environ['LOCAL_RANK']))
+        torch.cuda.set_device(device)
+    return dist.get_rank(), dist.get_world_size(), device
 
 
 # --- Chunk 2: data ----------------------------------------------------------------------------
@@ -103,7 +103,7 @@ def backward_accumulated(model, micro_batches, scaler, autocast):
             with autocast():
                 loss = model(**batch).loss / len(micro_batches)
             scaler.scale(loss).backward()
-        total += loss.batch()
+        total += loss.detach()
     return total
 
 # --- Chunk 5: validation ----------------------------------------------------------------------

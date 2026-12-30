@@ -64,7 +64,7 @@ docs/, papers/, chroma_db/, data/, outputs/, logs/, results/**/predictions.jsonl
 
 LoRA fine-tuning of [`Mistral-7B-Instruct-v0.3`](https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.3) so that it answers from retrieved passages, cites the right one, and says when the answer is missing.
 
-**Status:** no training runs or results yet. The SLURM jobs have not been run on a cluster. `train_ddp.py` is unfinished: two of its tests still fail.
+**Status:** no training runs or results yet. The SLURM jobs have not been run on a cluster.
 
 ### Method
 
