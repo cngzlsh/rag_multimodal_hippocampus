@@ -48,6 +48,7 @@ scripts/
   review.py               hand-check generated examples in the terminal
   metrics.py              answer, citation and abstention metrics
   eval.py                 score the base model or an adapter on val or test
+  rescore.py              recompute metrics from saved predictions, without a GPU
   train_lora.py           LoRA fine-tuning with TRL (used for reported results)
   train_ddp.py            the same training with a hand-written DDP loop
   lora_scratch.py         LoRA layer from scratch, for learning only

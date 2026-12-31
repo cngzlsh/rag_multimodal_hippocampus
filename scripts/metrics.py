@@ -2,14 +2,30 @@
 import re
 from collections import Counter
 
-from common import TOP_K
+from common import DATA_DIR, TOP_K, read_jsonl
 
 # --- Text helpers -----------------------------------------------------------------------------
 
 CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+# A refusal has to be about the passages or about answering. "X has not been implemented in
+# available tools" is an ordinary answer.
+PASSAGES = r"(?:passages?|context|documents?|excerpts?|(?:provided|given) (?:text|information))"
+SAY = (
+    r"(?:contain|provide|mention|include|specify|state|discuss|address|answer|give|describe|explain|say|"
+    r"indicate|offer|cover|report|define|have)"
+)
+SAID = (
+    r"(?:contained|provided|mentioned|included|specified|stated|discussed|addressed|answered|given|described|"
+    r"explained|found|available|present|reported|defined)"
+)
 ABSTAIN = re.compile(
-    r"\b(?:do(?:es)? not|don't|doesn't|did not|cannot|can't|no|not|none)\b[^.]{0,80}"
-    r"\b(?:contain|provide|mention|include|specif|answer|state|discuss|address|information|found|available)",
+    rf"\b{PASSAGES}\b[^.]{{0,40}}\b(?:do(?:es)? not|don't|doesn't|did not|cannot|can't)\s+(?:\w+\s+){{0,2}}{SAY}\b"
+    rf"|\b(?:none|neither) of the (?:\w+ )?{PASSAGES}\b"
+    rf"|\bno (?:\w+ ){{0,3}}(?:information|mention|answer|details?)\b[^.]*\b{PASSAGES}\b"
+    rf"|\b{PASSAGES}\b[^.]{{0,40}}\b(?:no|lacks?) (?:\w+ ){{0,3}}(?:information|mention|answer|details?)\b"
+    rf"|\bnot (?:\w+ ){{0,2}}{SAID}\b[^.]*\b(?:in|by|from|within) (?:\w+ ){{0,3}}{PASSAGES}\b"
+    r"|\bI (?:cannot|can't|could not|am unable to|do not know|don't know)\b"
+    r"|\b(?:question )?(?:cannot|can't|could not) be (?:answered|determined)\b",
     re.I,
 )
 
@@ -113,3 +129,11 @@ def summarise(rows):
         **abstention_rates(rows),
         "format_validity": mean(r["format_valid"] for r in rows),
     }
+
+
+def load_verified():
+    """Hand-checked test examples from review.py, as {id: corrected answer or None}."""
+    path = DATA_DIR / "review_test.jsonl"
+    if not path.exists():
+        return {}
+    return {r["id"]: r.get("answer") for r in read_jsonl(path) if r["verdict"] != "reject"}
