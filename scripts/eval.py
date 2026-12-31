@@ -12,7 +12,7 @@ from transformers import AutoModelForCausalLM
 from common import (
     DATA_DIR, RESULTS_DIR, STUDENT_MODEL, adapt_to_template, load_tokenizer, read_jsonl, write_json, write_jsonl,
 )
-from metrics import score_example, summarise
+from metrics import load_verified, score_example, summarise
 
 
 # --- Chunk 1: load the model ------------------------------------------------------------------
@@ -52,14 +52,6 @@ def generate_batch(model, tokenizer, prompts, max_new_tokens):
 
 
 # --- Chunk 3: score and save ------------------------------------------------------------------
-
-def load_verified():
-    """Hand-checked test examples from review.py, as {id: corrected answer or None}."""
-    path = DATA_DIR / "review_test.jsonl"
-    if not path.exists():
-        return {}
-    return {r["id"]: r.get("answer") for r in read_jsonl(path) if r["verdict"] != "reject"}
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
