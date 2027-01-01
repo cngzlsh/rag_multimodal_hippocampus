@@ -13,6 +13,9 @@ from common import REFUSAL, read_jsonl, write_json, write_jsonl
     "The passages contain no information on this topic.",
     "The sampling rate is not explicitly stated in the provided passages.",
     "I cannot answer this question.",
+    "The text does not provide information about the sampling rate.",
+    "Passage [4] discusses the model of theta rhythms, but it does not mention any limits of that model.",
+    "The software version used in the passages provided is not explicitly provided. However, it is often 1.0.",
     "The question cannot be answered from the passages.",
 ])
 def test_refusals(text):
@@ -27,6 +30,8 @@ def test_refusals(text):
     "Neurons appear not to have context-invariant responses to specific objects [5].",
     "The method keeps relevant information while not affecting information from the other view [4].",
     "According to the passage, grid cells form a distributed representation [2].",
+    "According to the passages, the network forms place fields [4]. However, the passages do not say why.",
+    "[1] The optimiser is RMSProp. [3] also mentions shared gradient statistics.",
     "It uses a longer window [1]. The passages do not mention the exact length.",
 ])
 def test_answers_are_not_refusals(text):
