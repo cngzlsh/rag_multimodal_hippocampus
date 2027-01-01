@@ -23,6 +23,8 @@ module load python/3.11.6/gcc-12.3.0
 set -euo pipefail
 source "$HOME/venvs/rag-train/bin/activate"
 export TOKENIZERS_PARALLELISM=false
+# Transformers otherwise downloads optional GPU kernels during the job, which fails offline.
+export USE_HUB_KERNELS=NO
 export OMP_NUM_THREADS=4  # 8 CPUs shared by 2 processes
 
 nvidia-smi --query-gpu=name,memory.total --format=csv
