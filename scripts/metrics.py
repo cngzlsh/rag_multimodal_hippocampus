@@ -9,7 +9,7 @@ from common import DATA_DIR, TOP_K, read_jsonl
 CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 # A refusal has to be about the passages or about answering. "X has not been implemented in
 # available tools" is an ordinary answer.
-PASSAGES = r"(?:passages?|context|documents?|excerpts?|(?:provided|given) (?:text|information))"
+PASSAGES = r"(?:passages?|text|context|documents?|excerpts?|(?:provided|given) information)"
 SAY = (
     r"(?:contain|provide|mention|include|specify|state|discuss|address|answer|give|describe|explain|say|"
     r"indicate|offer|cover|report|define|have)"
@@ -20,6 +20,8 @@ SAID = (
 )
 ABSTAIN = re.compile(
     rf"\b{PASSAGES}\b[^.]{{0,40}}\b(?:do(?:es)? not|don't|doesn't|did not|cannot|can't)\s+(?:\w+\s+){{0,2}}{SAY}\b"
+    rf"|\b{PASSAGES}\b[^.]*\bbut (?:it|they) (?:do(?:es)? not|don't|doesn't)\s+(?:\w+\s+){{0,2}}{SAY}\b"
+    rf"|\b{PASSAGES}\b[^.]*\b(?:is|are|was|were) not (?:\w+ ){{0,2}}{SAID}\.?$"
     rf"|\b(?:none|neither) of the (?:\w+ )?{PASSAGES}\b"
     rf"|\bno (?:\w+ ){{0,3}}(?:information|mention|answer|details?)\b[^.]*\b{PASSAGES}\b"
     rf"|\b{PASSAGES}\b[^.]{{0,40}}\b(?:no|lacks?) (?:\w+ ){{0,3}}(?:information|mention|answer|details?)\b"
