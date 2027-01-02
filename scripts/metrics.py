@@ -1,6 +1,7 @@
 """Metrics for grounded answering. No model code here, so everything is quick to test."""
 import re
 from collections import Counter
+from statistics import median
 
 from common import DATA_DIR, TOP_K, read_jsonl
 
@@ -80,6 +81,11 @@ def citation_scores(cited, gold):
     return prec, hits / len(gold)
 
 
+def is_grounded(answerable, abstained, cited, gold):
+    """Headline metric: cite exactly the gold passage, or abstain if the question is unanswerable."""
+    return not abstained and cited == gold if answerable else abstained
+
+
 # --- Metrics over the whole set ---------------------------------------------------------------
 
 def abstention_rates(rows):
@@ -99,15 +105,19 @@ def mean(values):
     return sum(values) / len(values) if values else None
 
 
-def score_example(example, output, reference=None):
-    """Score one model output against one dataset example."""
+def score_example(example, output, reference=None, abstained=None):
+    """Score one model output against one dataset example. Refusals are detected unless given."""
     reference = reference or example["messages"][-1]["content"]
-    abstained = is_abstention(output)
+    abstained = is_abstention(output) if abstained is None else abstained
     row = {
         "id": example["id"],
         "answerable": example["answerable"],
         "abstained": abstained,
+        "grounded": is_grounded(
+            example["answerable"], abstained, parse_citations(output), set(example["gold_passage_ids"])
+        ),
         "format_valid": format_valid(output, abstained),
+        "n_words": len(normalise(output)),
         "gold_passage_ids": example["gold_passage_ids"],
         "reference": reference,
         "output": output,
@@ -127,9 +137,11 @@ def summarise(rows):
     return {
         "n": len(rows),
         "n_answerable": sum(r["answerable"] for r in rows),
+        "grounded_accuracy": mean(r["grounded"] for r in rows),
         **{m: mean(r.get(m) for r in rows) for m in answer_metrics},
         **abstention_rates(rows),
         "format_validity": mean(r["format_valid"] for r in rows),
+        "median_words": median(r["n_words"] for r in rows),
     }
 
 

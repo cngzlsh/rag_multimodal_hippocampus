@@ -48,6 +48,7 @@ scripts/
   review.py               hand-check generated examples in the terminal
   metrics.py              answer, citation and abstention metrics
   eval.py                 score the base model or an adapter on val or test
+  overlap_baseline.py     word-overlap rule, a baseline with no model
   rescore.py              recompute metrics from saved predictions, without a GPU
   train_lora.py           LoRA fine-tuning with TRL (used for reported results)
   train_ddp.py            the same training with a hand-written DDP loop
@@ -130,12 +131,17 @@ output = W x + (alpha / r) * B A x        W frozen, A and B trained
 
 The base and fine-tuned models get the same questions, passages and prompt from the held-out test papers:
 
+- **Grounded accuracy (headline):** the share of questions where the model cites exactly the source passage, or declines if the question is unanswerable
 - **Correctness:** token F1 and exact match against the reference answer
 - **Citations:** precision and recall against the source passage
 - **Abstention:** how often it declines unanswerable questions, and how often it wrongly declines answerable ones
 - **Format validity:** whether answers cite a real passage and refusals cite none
 
-**Limitations:** the questions and reference answers come from a model, so they can contain errors and favour its style. Unanswerable questions use passages from other papers, which may make them easier to spot than in real use. The test set covers only 7 papers.
+Two baselines show how much fine-tuning adds: the base model with worked examples in its prompt (`eval.py --few-shot 4`), and a word-overlap rule that uses no model (`overlap_baseline.py`).
+
+The standard unanswerable questions use passages from other papers, which are often plainly off-topic. The `val_hard` and `test_hard` sets ask the same questions with passages from the **same paper**. The source passage is removed, and the teacher model screens out any other passage that still answers the question.
+
+**Limitations:** the questions and reference answers come from a model, so they can contain errors and favour its style. The passages in the hard sets were screened by a model, so a few may still contain an answer. The test set covers only 7 papers.
 
 ### 1. Build the dataset (local, needs Ollama and the index)
 
@@ -148,6 +154,7 @@ ollama pull qwen3.8
 python scripts/make_dataset.py splits        # assign papers to train, val and test
 python scripts/make_dataset.py qa            # slow; rerun to continue after stopping
 python scripts/make_dataset.py build         # write data/{train,val,test}.jsonl
+python scripts/make_dataset.py hard          # harder unanswerable questions for val and test
 python scripts/review.py --split train       # hand-check 50 examples
 python scripts/review.py --split test        # build the hand-verified test subset
 ```
