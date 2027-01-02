@@ -11,6 +11,8 @@ OUTPUTS_DIR = ROOT / "outputs"
 STUDENT_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
 TOP_K = 5
 SEED = 42
+# The *_hard sets hold unanswerable questions whose passages come from the same paper.
+EVAL_SPLITS = ["val", "val_hard", "test", "test_hard"]
 
 SYSTEM_PROMPT = (
     "Answer using only the numbered passages. Cite passages like [1]. "

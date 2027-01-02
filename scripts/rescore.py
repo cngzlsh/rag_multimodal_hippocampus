@@ -5,7 +5,7 @@
 import argparse
 import json
 
-from common import RESULTS_DIR, read_jsonl, write_json, write_jsonl
+from common import EVAL_SPLITS, RESULTS_DIR, read_jsonl, write_json, write_jsonl
 from metrics import load_verified, score_example, summarise
 
 
@@ -26,7 +26,7 @@ def rescore(out_dir, verified):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run-name", required=True)
-    parser.add_argument("--split", choices=["val", "test"], default="val")
+    parser.add_argument("--split", choices=EVAL_SPLITS, default="val")
     args = parser.parse_args()
 
     verified = load_verified() if args.split == "test" else {}

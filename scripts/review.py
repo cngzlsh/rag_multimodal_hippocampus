@@ -2,6 +2,7 @@
 
   python scripts/review.py --split train   check data quality before training
   python scripts/review.py --split test    build the hand-verified test subset
+  python scripts/review.py --split val_hard --n 20    check that no passage answers the question
 """
 import argparse
 import json
@@ -12,7 +13,7 @@ from common import DATA_DIR, SEED, read_jsonl
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--split", choices=["train", "test"], required=True)
+    parser.add_argument("--split", choices=["train", "test", "val_hard", "test_hard"], required=True)
     parser.add_argument("--n", type=int, default=50)
     args = parser.parse_args()
 

@@ -1,8 +1,9 @@
-"""Build the fine-tuning dataset from the existing Chroma index, in three stages:
+"""Build the fine-tuning dataset from the existing Chroma index, in stages:
 
   splits  assign each paper to train, val or test
   qa      a teacher model writes one question and answer per chunk (slow, resumable)
   build   run each question through the real retriever and assemble the chat examples
+  hard    rebuild the unanswerable val and test questions with passages from the same paper
 """
 import argparse
 import json
@@ -218,11 +219,103 @@ def build_split(vectorstore, split, doc_names):
           f"retriever found the gold chunk for {hits}/{len(able)} answerable questions")
 
 
+# --- Chunk 5: harder unanswerable questions ---------------------------------------------------
+
+JUDGE_PROMPT = """Could a reader answer the question using only the passage below?
+
+Question: {question}
+Known answer: {answer}
+
+Passage:
+{passage}
+
+Reply true if the passage states or clearly implies the known answer, or any other reasonable answer to the question.
+Reply false if the passage is only about a related topic."""
+JUDGE_SCHEMA = {"type": "object", "properties": {"answers": {"type": "boolean"}}, "required": ["answers"]}
+
+
+def passage_answers(qa, passage):
+    """Ask the teacher whether a passage still answers the question."""
+    import ollama
+
+    prompt = JUDGE_PROMPT.format(question=qa["question"], answer=qa["answer"], passage=passage)
+    reply = ollama.chat(
+        model=TEACHER_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        format=JUDGE_SCHEMA,
+        think=False,
+        options={"temperature": 0, "seed": SEED, "num_ctx": 4096, "num_predict": 20},
+    )
+    return json.loads(reply["message"]["content"])["answers"]
+
+
+def pick_hard_passages(candidates, qa, answers, k=TOP_K):
+    """The k best-ranked candidates that do not answer the question, or None if there are too few.
+
+    candidates: chunk texts from the same paper, best match first
+    answers:    function (qa, passage) -> bool
+    """
+    chosen = []
+    for text in candidates:
+        if text == qa["text"] or squash(qa["quote"]) in squash(text) or text in chosen:
+            continue
+        if not answers(qa, text):
+            chosen.append(text)
+        if len(chosen) == k:
+            return chosen
+    return None
+
+
+def build_hard(vectorstore, split):
+    """Write data/<split>_hard.jsonl from the questions that are unanswerable in data/<split>.jsonl."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from tqdm import tqdm
+
+    qa_rows = [r for r in read_jsonl(DATA_DIR / f"qa_{split}.jsonl") if r["rejected"] is None]
+    originals = [e for e in read_jsonl(DATA_DIR / f"{split}.jsonl") if not e["answerable"]]
+    questions = [qa_rows[int(e["id"].rsplit("_q", 1)[1])] for e in originals]
+    candidates = [
+        [d.page_content for d in vectorstore.similarity_search(qa["question"], k=25, filter={"source": qa["source"]})]
+        for qa in tqdm(questions, desc="retrieving")
+    ]
+
+    def screen(qa, texts):
+        # The judge should say that the source passage answers its own question. If not, it
+        # cannot be trusted to screen the other passages for this question.
+        if not passage_answers(qa, qa["text"]):
+            return "judge_missed_source"
+        return pick_hard_passages(texts, qa, passage_answers) or "too_few_passages"
+
+    # Several requests at once; Ollama queues them if it is not set up to run in parallel.
+    with ThreadPoolExecutor(4) as pool:
+        results = list(tqdm(pool.map(screen, questions, candidates), total=len(questions), desc=f"{split}_hard"))
+
+    rng = random.Random(f"{SEED}-{split}-hard")
+    examples = []
+    for original, qa, passages in zip(originals, questions, results):
+        if isinstance(passages, str):
+            continue
+        rng.shuffle(passages)
+        examples.append({
+            "id": original["id"].replace("_q", "_hard_q"),
+            "doc_id": original["doc_id"],
+            "answerable": False,
+            "gold_passage_ids": [],
+            "gold_retrieved_rank": None,
+            "messages": build_messages(passages, qa["question"], REFUSAL),
+        })
+    write_jsonl(DATA_DIR / f"{split}_hard.jsonl", examples)
+    print(f"{split}_hard: kept {len(examples)} of {len(originals)} questions; dropped "
+          f"{results.count('judge_missed_source')} because the judge missed the source passage and "
+          f"{results.count('too_few_passages')} because too few passages were left")
+
+
 # --- Command line -----------------------------------------------------------------------------
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("stage", choices=["splits", "qa", "build"])
+    parser.add_argument("stage", choices=["splits", "qa", "build", "hard"])
     parser.add_argument("--limit", type=int, help="qa only: stop at this many examples per split, for a trial run")
     args = parser.parse_args()
 
@@ -243,7 +336,10 @@ def main():
         sys.exit("Run the 'splits' stage first.")
     splits = json.loads(splits_path.read_text(encoding="utf-8"))["splits"]
     for split, doc_names in splits.items():
-        if args.stage == "qa":
+        if args.stage == "hard":
+            if split != "train":
+                build_hard(vectorstore, split)
+        elif args.stage == "qa":
             sources = set(doc_names.values())
             target = min(args.limit or TARGET_QA[split], TARGET_QA[split])
             generate_qa([c for c in chunks if c["source"] in sources], split, target)
